@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import torch
 import torchvision
-from decord import VideoReader, cpu
+from src.datasets.utils.video_decoder import VideoDecoder, get_default_video_decoder, cpu
 
 from src.datasets.utils.dataloader import ConcatIndices, MonitoredDataset, NondeterministicDataLoader
 from src.datasets.utils.weighted_sampler import DistributedWeightedSampler
@@ -47,6 +47,7 @@ def make_videodataset(
     persistent_workers=True,
     deterministic=True,
     log_dir=None,
+    video_decoder=None,
 ):
     dataset = VideoDataset(
         data_paths=data_paths,
@@ -63,6 +64,7 @@ def make_videodataset(
         filter_long_videos=filter_long_videos,
         shared_transform=shared_transform,
         transform=transform,
+        video_decoder=video_decoder,
     )
 
     log_dir = pathlib.Path(log_dir) if log_dir else None
@@ -131,6 +133,7 @@ class VideoDataset(torch.utils.data.Dataset):
         filter_short_videos=False,
         filter_long_videos=int(10**9),
         duration=None,  # duration in seconds
+        video_decoder=None,  # VideoDecoder class or None for auto-detect
     ):
         self.data_paths = data_paths
         self.datasets_weights = datasets_weights
@@ -158,8 +161,16 @@ class VideoDataset(torch.utils.data.Dataset):
                 raise ValueError("Frames per clip not properly specified for NFS data paths")
             self.dataset_fpcs = dataset_fpcs
 
-        if VideoReader is None:
-            raise ImportError('Unable to import "decord" which is required to read videos.')
+        # Set video decoder - use provided or auto-detect
+        if video_decoder is None:
+            self.video_decoder_cls = get_default_video_decoder()
+        elif issubclass(video_decoder, VideoDecoder):
+            self.video_decoder_cls = video_decoder
+        else:
+            raise TypeError(f"video_decoder must be a VideoDecoder subclass, got {type(video_decoder)}")
+
+        # Log which decoder is being used
+        logger.info(f"Using video decoder: {self.video_decoder_cls.__name__}")
 
         # Load video paths and labels
         samples, labels = [], []
@@ -271,7 +282,7 @@ class VideoDataset(torch.utils.data.Dataset):
         return buffer, label, clip_indices
 
     def loadvideo_decord(self, sample, fpc):
-        """Load video content using Decord"""
+        """Load video content using the configured decoder"""
 
         fname = sample
         if not os.path.exists(fname):
@@ -284,8 +295,9 @@ class VideoDataset(torch.utils.data.Dataset):
             return [], None
 
         try:
-            vr = VideoReader(fname, num_threads=-1, ctx=cpu(0))
-        except Exception:
+            vr = self.video_decoder_cls(fname, num_threads=-1, ctx=None)
+        except Exception as e:
+            logger.warning(f"Failed to initialize video decoder: {e}")
             return [], None
 
         fstp = self.frame_step
@@ -366,7 +378,7 @@ class VideoDataset(torch.utils.data.Dataset):
             clip_indices.append(indices)
             all_indices.extend(list(indices))
 
-        buffer = vr.get_batch(all_indices).asnumpy()
+        buffer = vr.get_batch(all_indices)
         return buffer, clip_indices
 
     def __len__(self):

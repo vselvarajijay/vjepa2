@@ -10,7 +10,7 @@ import subprocess
 import numpy as np
 import torch
 import torch.nn.functional as F
-from decord import VideoReader
+from src.datasets.utils.video_decoder import get_default_video_decoder
 from transformers import AutoModel, AutoVideoProcessor
 
 import src.datasets.utils.video.transforms as video_transforms
@@ -56,10 +56,11 @@ def build_pt_video_transform(img_size):
 
 
 def get_video():
-    vr = VideoReader("sample_video.mp4")
+    video_decoder_cls = get_default_video_decoder()
+    vr = video_decoder_cls("sample_video.mp4")
     # choosing some frames here, you can define more complex sampling strategy
     frame_idx = np.arange(0, 128, 2)
-    video = vr.get_batch(frame_idx).asnumpy()
+    video = vr.get_batch(frame_idx)
     return video
 
 

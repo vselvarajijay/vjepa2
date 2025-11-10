@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import torch
 import webdataset as wds
-from decord import VideoReader, cpu
+from src.datasets.utils.video_decoder import get_default_video_decoder, cpu
 from torch.utils.data import DataLoader, IterableDataset
 from torch.utils.data.distributed import DistributedSampler
 
@@ -95,6 +95,8 @@ class decode_videos_to_clips(wds.PipelineStage):
         self.transform = transform
         self.anticipation_time = anticipation_time_sec
         self.anticipation_point = anticipation_point
+        # Get default video decoder (auto-detects best available)
+        self.video_decoder_cls = get_default_video_decoder()
 
     def run(self, src):
         for path in src:
@@ -108,7 +110,7 @@ class decode_videos_to_clips(wds.PipelineStage):
 
             # -- load clips corresponding to action annotations
             try:
-                vr = VideoReader(path, num_threads=-1, ctx=cpu(0))
+                vr = self.video_decoder_cls(path, num_threads=-1, ctx=None)
                 vr.seek(0)
                 # --
                 vfps = vr.get_avg_fps()
@@ -137,7 +139,7 @@ class decode_videos_to_clips(wds.PipelineStage):
                 indices[indices < 0] = 0
 
                 try:
-                    buffer = vr.get_batch(indices).asnumpy()
+                    buffer = vr.get_batch(indices)
                 except Exception as e:
                     logging.info(f"Encountered exception getting indices {e=}")
                     continue

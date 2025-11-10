@@ -13,7 +13,12 @@ URL = "https://github.com/facebookresearch/vjepa2"
 
 def get_requirements():
     with open("./requirements.txt") as reqsf:
-        reqs = reqsf.readlines()
+        reqs = []
+        for line in reqsf.readlines():
+            line = line.strip()
+            # Skip decord - it's optional and may not be installable on all platforms
+            if line and not line.startswith("#") and "decord" not in line.lower():
+                reqs.append(line)
     return reqs
 
 
@@ -25,4 +30,8 @@ if __name__ == "__main__":
         url=URL,
         python_requires=">=3.11",
         install_requires=get_requirements(),
+        extras_require={
+            "decord": ["decord"],  # Optional decoder backend (torchvision/opencv already in base requirements)
+            "all": ["decord"],  # All optional dependencies
+        },
     )

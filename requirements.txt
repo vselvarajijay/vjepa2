@@ -12,7 +12,7 @@ webdataset
 timm
 transformers
 peft
-decord
+# decord is optional - install with: pip install vjepa2[decord] or pip install decord
 pandas
 einops
 beartype

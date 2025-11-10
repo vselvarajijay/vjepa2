@@ -293,7 +293,59 @@ conda activate vjepa2-312
 pip install .  # or `pip install -e .` for development mode
 ```
 
-**Note to macOS users:** V-JEPA 2 relies on [`decord`](https://github.com/dmlc/decord), which does not support macOS (and, unfortunately, is also no longer under development). In order to run the V-JEPA 2 code on macOS, you will need a different `decord` implementation. We do not make specific recommendations, although some users have reported the use of [`eva-decord`](https://github.com/georgia-tech-db/eva-decord) (see [PR 1](https://github.com/facebookresearch/vjepa2/pull/1)) or [`decord2`](https://github.com/johnnynunez/decord2) (see [PR 31](https://github.com/facebookresearch/vjepa2/pull/31)).  We leave the selection of the `decord` package up to the user's discretion.
+#### Video Decoder Backend
+
+V-JEPA 2 supports multiple video decoder backends with automatic fallback:
+
+1. **decord** (optional, recommended for Linux/Windows) - Best performance
+   ```bash
+   pip install vjepa2[decord]  # or: pip install decord
+   ```
+   Note: decord does not support macOS. The code will automatically fall back to other backends.
+
+2. **torchvision** (default fallback) - Already included in requirements.txt, works on all platforms
+
+3. **opencv-python** (fallback) - Already included in requirements.txt, works on all platforms
+
+The video decoder will automatically select the best available backend. You don't need to configure anything - just install the dependencies you can, and the code will use what's available.
+
+**For macOS users:** The code will automatically use torchvision or opencv-python as fallbacks since decord is not available on macOS. No additional setup needed!
+
+#### Custom Video Decoders
+
+You can also create your own custom video decoder by inheriting from the `VideoDecoder` base class:
+
+```python
+from src.datasets.utils.video_decoder import VideoDecoder
+from src.datasets.video_dataset import VideoDataset
+
+class MyCustomDecoder(VideoDecoder):
+    def __init__(self, fname, num_threads=-1, ctx=None):
+        # Your implementation
+        pass
+    
+    def __len__(self):
+        # Return number of frames
+        pass
+    
+    def get_avg_fps(self):
+        # Return FPS
+        pass
+    
+    def seek(self, pos):
+        # Seek to frame position
+        pass
+    
+    def get_batch(self, indices):
+        # Return numpy array [T, H, W, 3] in RGB format
+        pass
+
+# Use your custom decoder
+dataset = VideoDataset(
+    data_paths="...",
+    video_decoder=MyCustomDecoder  # Pass the class
+)
+```
 
 ### Usage Demo
 

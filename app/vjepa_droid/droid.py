@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.utils.data
-from decord import VideoReader, cpu
+from src.datasets.utils.video_decoder import get_default_video_decoder, cpu
 from scipy.spatial.transform import Rotation
 
 _GLOBAL_SEED = 0
@@ -103,8 +103,8 @@ class DROIDVideoDataset(torch.utils.data.Dataset):
         self.fps = fps
         self.transform = transform
         self.camera_frame = camera_frame
-        if VideoReader is None:
-            raise ImportError('Unable to import "decord" which is required to read videos.')
+        # Get default video decoder (auto-detects best available)
+        self.video_decoder_cls = get_default_video_decoder()
 
         # Camera views
         # ---
@@ -198,7 +198,7 @@ class DROIDVideoDataset(torch.utils.data.Dataset):
             axis=1,
         )  # [T, 7]
         vpath = os.path.join(path, "recordings/MP4", mp4_name)
-        vr = VideoReader(vpath, num_threads=-1, ctx=cpu(0))
+        vr = self.video_decoder_cls(vpath, num_threads=-1, ctx=None)
         # --
         vfps = vr.get_avg_fps()
         fpc = self.frames_per_clip
@@ -222,7 +222,7 @@ class DROIDVideoDataset(torch.utils.data.Dataset):
         actions = self.poses_to_diffs(states)
         # --
         vr.seek(0)  # go to start of video before sampling frames
-        buffer = vr.get_batch(indices).asnumpy()
+        buffer = vr.get_batch(indices)
         if self.transform is not None:
             buffer = self.transform(buffer)
 
